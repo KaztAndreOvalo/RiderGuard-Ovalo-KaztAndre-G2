@@ -9,6 +9,7 @@ All secrets and environment-specific values come from the environment
   4. otherwise ImproperlyConfigured is raised at startup
 """
 
+import sys
 from pathlib import Path
 
 import environ
@@ -172,6 +173,9 @@ STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
+if "test" in sys.argv:
+    # Tests run without collectstatic, so skip the hashed-manifest lookup.
+    STORAGES["staticfiles"] = {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
