@@ -10,4 +10,5 @@ urlpatterns = [
     path("<int:pk>/", views.trip_detail, name="detail"),
     path("<int:pk>/edit/", views.trip_edit, name="edit"),
     path("<int:pk>/delete/", views.trip_delete, name="delete"),
+    path("<int:pk>/receipt/", views.receipt_image, name="receipt"),
 ]

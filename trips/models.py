@@ -4,6 +4,8 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from .storage import receipt_storage
+
 
 class ServiceType(models.TextChoices):
     RIDE = "RIDE", "Ride-hailing"
@@ -28,7 +30,8 @@ class Platform(models.Model):
 class CommissionRate(models.Model):
     """Reference commission rate for a platform and service, used by the Fare Checker."""
 
-    platform = models.ForeignKey(Platform, on_delete=models.CASCADE, related_name="commission_rates")
+    # PROTECT: a platform with rate history cannot be deleted (deactivate it instead).
+    platform = models.ForeignKey(Platform, on_delete=models.PROTECT, related_name="commission_rates")
     service_type = models.CharField(max_length=10, choices=ServiceType.choices)
     commission_percent = models.DecimalField(
         max_digits=5, decimal_places=2,
@@ -37,8 +40,13 @@ class CommissionRate(models.Model):
     )
     effective_from = models.DateField(help_text="Date this rate started applying.")
     source_note = models.CharField(
-        max_length=200, blank=True,
+        max_length=200,
         help_text="Where this rate comes from (e.g. platform announcement, LTFRB memo).",
+    )
+    source_url = models.URLField(blank=True, help_text="Link to the published source, if online.")
+    is_verified = models.BooleanField(
+        default=False,
+        help_text="Tick only after checking the rate against the platform's official published source.",
     )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -53,7 +61,11 @@ class CommissionRate(models.Model):
             models.UniqueConstraint(
                 fields=["platform", "service_type", "effective_from"],
                 name="unique_rate_per_platform_service_date",
-            )
+            ),
+            models.CheckConstraint(
+                condition=models.Q(commission_percent__gte=0) & models.Q(commission_percent__lte=100),
+                name="rate_percent_between_0_and_100",
+            ),
         ]
 
     def __str__(self):
@@ -69,24 +81,28 @@ class Trip(models.Model):
     trip_date = models.DateField()
     pickup_location = models.CharField(max_length=120)
     dropoff_location = models.CharField(max_length=120)
-    distance_km = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    distance_km = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(Decimal("0.1")), MaxValueValidator(Decimal("500"))],
+    )
 
     gross_fare = models.DecimalField(
-        max_digits=9, decimal_places=2, help_text="Total fare the passenger/customer paid."
+        max_digits=9, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))], help_text="Total fare the passenger/customer paid."
     )
     commission_deducted = models.DecimalField(
-        max_digits=9, decimal_places=2, help_text="Commission the platform deducted, as shown on your breakdown."
+        max_digits=9, decimal_places=2, validators=[MinValueValidator(Decimal("0"))], help_text="Commission the platform deducted, as shown on your breakdown."
     )
     other_deductions = models.DecimalField(
-        max_digits=9, decimal_places=2, default=Decimal("0.00"),
+        max_digits=9, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0"))], 
         help_text="Other fees deducted (booking fee, insurance, etc.).",
     )
-    tips = models.DecimalField(max_digits=9, decimal_places=2, default=Decimal("0.00"))
+    tips = models.DecimalField(max_digits=9, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(Decimal("0"))])
     net_received = models.DecimalField(
-        max_digits=9, decimal_places=2, help_text="Amount actually credited to you for this trip."
+        max_digits=9, decimal_places=2, validators=[MinValueValidator(Decimal("0"))], help_text="Amount actually credited to you for this trip."
     )
 
-    receipt_photo = models.ImageField(upload_to="trip_receipts/%Y/%m/", blank=True)
+    # Stored encrypted outside the public media folder; served only by trips:receipt.
+    receipt_photo = models.ImageField(upload_to="trip_receipts/%Y/%m/", storage=receipt_storage, blank=True)
     notes = models.TextField(blank=True)
 
     # --- Fare Checker results (filled in automatically on save) ---
@@ -113,6 +129,23 @@ class Trip(models.Model):
         indexes = [
             models.Index(fields=["rider", "-trip_date"]),
             models.Index(fields=["check_status"]),
+        ]
+        # Database-level guards: bad records are rejected even if a form is bypassed.
+        constraints = [
+            models.CheckConstraint(condition=models.Q(gross_fare__gt=0), name="trip_gross_fare_positive"),
+            models.CheckConstraint(
+                condition=models.Q(commission_deducted__gte=0) & models.Q(other_deductions__gte=0)
+                & models.Q(tips__gte=0) & models.Q(net_received__gte=0),
+                name="trip_amounts_not_negative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(commission_deducted__lte=models.F("gross_fare")),
+                name="trip_commission_not_above_gross",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(distance_km__isnull=True) | models.Q(distance_km__gt=0),
+                name="trip_distance_positive",
+            ),
         ]
 
     def __str__(self):

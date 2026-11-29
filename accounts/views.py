@@ -1,3 +1,5 @@
+from django.db import transaction
+from django.views.decorators.http import require_GET, require_http_methods
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth import views as auth_views
@@ -8,6 +10,8 @@ from django.shortcuts import redirect, render
 from .forms import LoginForm, ProfileForm, RegistrationForm
 
 
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def register_view(request):
     if request.user.is_authenticated:
         return redirect("dashboard")
@@ -50,11 +54,14 @@ class LogoutView(auth_views.LogoutView):
 # so a user can only ever view or edit their own profile.
 
 @login_required
+@require_GET
 def profile_view(request):
     return render(request, "accounts/profile.html", {"profile": request.user})
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def profile_edit(request):
     form = ProfileForm(request.POST or None, request.FILES or None, instance=request.user)
     if request.method == "POST":
@@ -67,6 +74,8 @@ def profile_edit(request):
 
 
 @login_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def password_change(request):
     form = PasswordChangeForm(request.user, request.POST or None)
     if request.method == "POST":

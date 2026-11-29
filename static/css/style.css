@@ -222,3 +222,11 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 20p
   padding: 12px 14px; border-radius: 12px; margin-bottom: 8px;
   background: rgba(255, 207, 110, .1); border: 1px solid rgba(255, 207, 110, .35);
 }
+
+.rate-warning { background: rgba(255, 207, 110, .12); border: 1px solid rgba(255, 207, 110, .45); border-radius: 12px; padding: 10px 14px; }
+
+/* Error pages */
+.error-page { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap; max-width: 860px; margin: 24px auto; }
+.error-page img { max-width: 240px; }
+.error-code { font-size: 3.5rem; font-weight: 800; margin: 0; color: var(--accent-hover); line-height: 1; }
+button[disabled] { opacity: .65; cursor: wait; }

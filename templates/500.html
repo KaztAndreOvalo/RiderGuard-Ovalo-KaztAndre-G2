@@ -1,0 +1,24 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Something went wrong | RiderGuard</title>
+  <link rel="stylesheet" href="{% static 'css/style.css' %}">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-inner"><a class="brand" href="/"><span class="brand-mark">R</span> RiderGuard</a></div></header>
+  <main class="container">
+    {# Rendered without request context on purpose: a 500 page must never depend on the thing that failed. #}
+    <section class="card error-page">
+      <div>
+        <p class="error-code">500</p>
+        <h1>Something went wrong</h1>
+        <p class="muted">An unexpected error happened on our side. Your data is safe and nothing was saved twice. Please try again in a moment.</p>
+        <div class="actions mt"><a class="btn" href="/">Go to the home page</a></div>
+      </div>
+      <img src="{% static 'img/rider-hero.svg' %}" alt="">
+    </section>
+  </main>
+</body>
+</html>
