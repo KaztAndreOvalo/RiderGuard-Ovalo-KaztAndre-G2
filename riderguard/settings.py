@@ -174,8 +174,12 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
 }
 if "test" in sys.argv:
-    # Tests run without collectstatic, so skip the hashed-manifest lookup.
+    # Tests run without collectstatic, so skip the hashed-manifest lookup
+    # and WhiteNoise's warning about the missing STATIC_ROOT folder.
+    import warnings
+
     STORAGES["staticfiles"] = {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"}
+    warnings.filterwarnings("ignore", message="No directory at", category=UserWarning)
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
