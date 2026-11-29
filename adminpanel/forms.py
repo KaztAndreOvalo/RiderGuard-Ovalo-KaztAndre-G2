@@ -1,6 +1,7 @@
 from django import forms
 from django.contrib.auth.forms import UserCreationForm
 
+from accounts.forms import USERNAME_HELP
 from accounts.models import User
 
 
@@ -14,6 +15,7 @@ class AdminUserCreateForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = User
         fields = ("first_name", "last_name", "username", "email", "role", "contact_number")
+        help_texts = {"username": USERNAME_HELP}
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
@@ -40,6 +42,7 @@ class AdminUserEditForm(forms.ModelForm):
             "contact_number", "city", "platforms", "vehicle_type", "plate_number",
         )
         labels = {"is_active": "Account is active"}
+        help_texts = {"username": USERNAME_HELP}
 
     def __init__(self, *args, editor=None, **kwargs):
         super().__init__(*args, **kwargs)
