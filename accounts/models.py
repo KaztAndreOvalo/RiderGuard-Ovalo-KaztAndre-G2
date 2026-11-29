@@ -51,6 +51,9 @@ class User(AbstractUser):
 
     class Meta:
         ordering = ["-date_joined"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(role__in=["ADMIN", "RIDER"]), name="user_role_valid"),
+        ]
 
     def save(self, *args, **kwargs):
         if self.is_superuser:

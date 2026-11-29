@@ -154,4 +154,6 @@ def user_delete(request, pk):
         member.delete()
         messages.success(request, f"Account '{username}' deleted.")
         return redirect("adminpanel:users")
-    return render(request, "adminpanel/user_confirm_delete.html", {"member": member})
+    return render(request, "adminpanel/user_confirm_delete.html", {
+        "member": member, "trip_count": member.trips.count(),
+    })
