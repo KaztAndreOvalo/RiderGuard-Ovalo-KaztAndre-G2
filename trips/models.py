@@ -4,6 +4,8 @@ from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from .storage import receipt_storage
+
 
 class ServiceType(models.TextChoices):
     RIDE = "RIDE", "Ride-hailing"
@@ -37,8 +39,13 @@ class CommissionRate(models.Model):
     )
     effective_from = models.DateField(help_text="Date this rate started applying.")
     source_note = models.CharField(
-        max_length=200, blank=True,
+        max_length=200,
         help_text="Where this rate comes from (e.g. platform announcement, LTFRB memo).",
+    )
+    source_url = models.URLField(blank=True, help_text="Link to the published source, if online.")
+    is_verified = models.BooleanField(
+        default=False,
+        help_text="Tick only after checking the rate against the platform's official published source.",
     )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
@@ -86,7 +93,8 @@ class Trip(models.Model):
         max_digits=9, decimal_places=2, help_text="Amount actually credited to you for this trip."
     )
 
-    receipt_photo = models.ImageField(upload_to="trip_receipts/%Y/%m/", blank=True)
+    # Stored encrypted outside the public media folder; served only by trips:receipt.
+    receipt_photo = models.ImageField(upload_to="trip_receipts/%Y/%m/", storage=receipt_storage, blank=True)
     notes = models.TextField(blank=True)
 
     # --- Fare Checker results (filled in automatically on save) ---

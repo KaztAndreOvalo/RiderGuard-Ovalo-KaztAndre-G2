@@ -222,3 +222,5 @@ footer { text-align: center; color: var(--muted); font-size: .8rem; padding: 20p
   padding: 12px 14px; border-radius: 12px; margin-bottom: 8px;
   background: rgba(255, 207, 110, .1); border: 1px solid rgba(255, 207, 110, .35);
 }
+
+.rate-warning { background: rgba(255, 207, 110, .12); border: 1px solid rgba(255, 207, 110, .45); border-radius: 12px; padding: 10px 14px; }
