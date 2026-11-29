@@ -63,7 +63,7 @@ pip install -r requirements.txt
 copy .env.example .env         # macOS/Linux: cp .env.example .env
 ```
 
-Edit `.env` and set `DJANGO_SECRET_KEY` and your PostgreSQL credentials. For Supabase, use the
+Edit `.env` and set `SECRET_KEY` and your PostgreSQL credentials (or a `DATABASE_URL`). For Supabase, use the
 connection details from **Project Settings → Database** and set `DB_SSLMODE=require`.
 
 Create the database (local PostgreSQL), then migrate, load demo data and run:
@@ -90,9 +90,39 @@ These are test passwords for local grading only. You can also create your own ad
 
 ## Run the tests
 
+The tests need the same PostgreSQL connection as the app (Django creates and drops a temporary
+`test_<DB_NAME>` database, so the database user needs the `CREATEDB` permission).
+
 ```bash
-python manage.py test
+venv\Scripts\activate          # macOS/Linux: source venv/bin/activate
+python manage.py test          # all 83 tests
+python manage.py test trips    # core feature only (Trip Logger, Fare Checker, PD3 hardening)
+python manage.py test trips.test_hardening -v 2   # PD3 hardening tests, one line per test
 ```
+
+Expected result: `Ran 83 tests ... OK`.
+
+| Test file | What it covers |
+|---|---|
+| `accounts/tests.py` | Registration validation, hashed passwords, login/logout, role redirects, profile ownership |
+| `adminpanel/tests.py` | Custom admin panel user management |
+| `trips/tests.py` | Trip CRUD, ownership, validation, Fare Checker rules, admin rates, `seed_demo` |
+| `trips/test_hardening.py` | PD3: encrypted receipts and who can see them, POST-only deletes, CSRF, custom 404/500, invalid IDs, XSS escaping, query counts, database constraints, rate sourcing rules |
+
+## Hardening (Project Development 3)
+
+- **Config:** `django-environ` reads real environment variables, then `.env`, then safe defaults.
+  `DEBUG` is cast to a real boolean, and the app refuses to start with the insecure dev `SECRET_KEY` when `DEBUG=False`.
+  Optional `DATABASE_URL` (Supabase session pooler); PostgreSQL only.
+- **Errors:** custom 400, 403, 404, 500 and CSRF pages; no debug pages when `DEBUG=False`.
+- **Access control:** every core view requires login and checks the role in the view; another user's trip
+  or receipt returns 404; deletes ask for confirmation and only delete on POST; CSRF on every form.
+- **Data integrity:** database `CheckConstraint`s (positive fare, no negative amounts, commission not above
+  the fare, rate 0–100%, valid roles), `PROTECT` / `CASCADE` / `SET_NULL` chosen per relation,
+  `transaction.atomic()` on every write, redirect after POST and a double-submit guard.
+- **Receipts:** encrypted with Fernet (`RECEIPT_ENCRYPTION_KEY`) in `private_media/`, served only through an access-checked view.
+- **Deploy-ready:** WhiteNoise for static files, HTTPS settings behind a proxy, `build.sh` and `gunicorn`.
+  With `DEBUG=False` locally, run `python manage.py collectstatic` first.
 
 ## Project structure
 
@@ -111,8 +141,10 @@ riderguard/   project settings and URLs
 
 - `main`: stable releases only, updated through a Pull Request from `develop`.
 - `develop`: integration branch, created from `main`.
-- `feature/<name>`: one branch per feature, created from `develop` and merged back through a Pull Request.
+- Work branches from `develop`, merged back through a Pull Request: `feature/<name>`, `fix/<issue>`, `hardening/<area>`, `test/<area>`.
 
+Project Development 3 branches: `fix/pd2-outstanding-issues`, `hardening/security-and-errors`, `hardening/data-integrity`,
+`test/core-feature-tests`, `docs/pd3-report`.
 Project Development 2 branches: `feature/trip-logger`, `feature/fare-checker`, `feature/pd2-docs`.
 Project Development 1 branches: `feature/custom-user-model`, `feature/registration`, `feature/login-logout`,
 `feature/role-dashboards`, `feature/custom-admin-panel`, `feature/user-profile`, `feature/tests-and-docs`,
