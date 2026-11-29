@@ -20,7 +20,7 @@
   </form>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Platform</th><th>Service</th><th>Commission</th><th>Effective from</th><th>Source</th><th>Trips checked</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Platform</th><th>Service</th><th>Commission</th><th>Effective from</th><th>Source</th><th>Status</th><th>Trips checked</th><th>Actions</th></tr></thead>
       <tbody>
         {% for rate in rates %}
           <tr>
@@ -28,15 +28,16 @@
             <td>{{ rate.get_service_type_display }}</td>
             <td><strong>{{ rate.commission_percent }}%</strong></td>
             <td>{{ rate.effective_from|date:"M d, Y" }}</td>
-            <td class="muted">{{ rate.source_note|default:"—" }}</td>
-            <td>{{ rate.checked_trips.count }}</td>
+            <td class="muted">{{ rate.source_note|default:"—" }}{% if rate.source_url %}<br><a href="{{ rate.source_url }}" target="_blank" rel="noopener noreferrer">Link</a>{% endif %}</td>
+            <td>{% if rate.is_verified %}<span class="pill pill-on">Verified</span>{% else %}<span class="pill pill-muted">Unverified</span>{% endif %}</td>
+            <td>{{ rate.trip_count }}</td>
             <td><div class="actions">
               <a class="btn btn-sm btn-outline" href="{% url 'adminpanel:rate_edit' rate.pk %}">Edit</a>
               <a class="btn btn-sm btn-danger" href="{% url 'adminpanel:rate_delete' rate.pk %}">Delete</a>
             </div></td>
           </tr>
         {% empty %}
-          <tr><td colspan="7" class="muted">No reference rates yet. Add one so the Fare Checker can verify commissions.</td></tr>
+          <tr><td colspan="8" class="muted">No reference rates yet. Add one so the Fare Checker can verify commissions.</td></tr>
         {% endfor %}
       </tbody>
     </table>

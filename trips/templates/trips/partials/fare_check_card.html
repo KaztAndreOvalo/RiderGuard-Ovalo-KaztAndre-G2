@@ -13,9 +13,12 @@
   {% else %}
     <p>There is no reference commission rate yet for {{ trip.platform }} ({{ trip.get_service_type_display }}) on {{ trip.trip_date|date:"M d, Y" }}, so only the payout total could be checked. An admin can add one.</p>
   {% endif %}
+  {% if trip.applied_rate and not trip.applied_rate.is_verified %}
+    <p class="rate-warning">&#9888; The reference rate used here has not been verified against the platform's official source yet, so treat this result as a guide, not proof.</p>
+  {% endif %}
   <dl class="details mt">
     <dt>Reference rate</dt>
-    <dd>{% if trip.applied_rate %}{{ trip.applied_rate.commission_percent }}% (effective {{ trip.applied_rate.effective_from|date:"M d, Y" }}){% if trip.applied_rate.source_note %}<br><span class="muted">{{ trip.applied_rate.source_note }}</span>{% endif %}{% else %}—{% endif %}</dd>
+    <dd>{% if trip.applied_rate %}{{ trip.applied_rate.commission_percent }}% (effective {{ trip.applied_rate.effective_from|date:"M d, Y" }}){% if trip.applied_rate.is_verified %} <span class="pill pill-on">Verified</span>{% else %} <span class="pill pill-muted">Unverified</span>{% endif %}{% if trip.applied_rate.source_note %}<br><span class="muted">{{ trip.applied_rate.source_note }}</span>{% endif %}{% if trip.applied_rate.source_url %}<br><a href="{{ trip.applied_rate.source_url }}" target="_blank" rel="noopener noreferrer">Source link</a>{% endif %}{% else %}—{% endif %}</dd>
     <dt>Expected commission</dt><dd>{% if trip.expected_commission is not None %}₱{{ trip.expected_commission }}{% else %}—{% endif %}</dd>
     <dt>Commission charged</dt><dd>₱{{ trip.commission_deducted }} ({{ trip.commission_percent_charged }}%)</dd>
     <dt>Payout shortfall</dt><dd>₱{{ trip.net_shortfall }}</dd>

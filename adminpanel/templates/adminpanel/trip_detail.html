@@ -23,7 +23,7 @@
     <dt>Net received</dt><dd>₱{{ trip.net_received }}</dd>
     <dt>Distance</dt><dd>{% if trip.distance_km %}{{ trip.distance_km }} km{% else %}—{% endif %}</dd>
     <dt>Notes</dt><dd>{{ trip.notes|default:"—"|linebreaksbr }}</dd>
-    <dt>Receipt</dt><dd>{% if trip.receipt_photo %}<a href="{{ trip.receipt_photo.url }}" target="_blank" rel="noopener">View receipt photo</a>{% else %}—{% endif %}</dd>
+    <dt>Receipt</dt><dd>{% if trip.receipt_photo %}<a href="{% url 'trips:receipt' trip.pk %}" target="_blank" rel="noopener">View receipt photo</a>{% else %}—{% endif %}</dd>
   </dl>
 </div>
 {% endblock %}

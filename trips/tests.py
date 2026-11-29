@@ -224,7 +224,7 @@ class AdminFareTests(TripTestCase):
 
     def rate_data(self, **overrides):
         data = {"platform": self.maxim.pk, "service_type": "RIDE", "commission_percent": "15",
-                "effective_from": (timezone.localdate() - timedelta(days=30)).isoformat(), "source_note": ""}
+                "effective_from": (timezone.localdate() - timedelta(days=30)).isoformat(), "source_note": "Platform announcement (test)"}
         data.update(overrides)
         return data
 

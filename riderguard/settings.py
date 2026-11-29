@@ -124,4 +124,8 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# Private files (trip receipts) live outside MEDIA_ROOT and are never served directly.
+PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
+RECEIPT_ENCRYPTION_KEY = os.getenv("RECEIPT_ENCRYPTION_KEY", "")
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

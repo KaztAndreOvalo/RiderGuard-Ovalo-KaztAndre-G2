@@ -10,8 +10,10 @@ Small differences are ignored: the tolerance is ₱1.00 or 1% of the gross fare,
 whichever is larger, so rounding by the platform does not cause false flags.
 """
 
+from bisect import bisect_right
 from decimal import ROUND_HALF_UP, Decimal
 
+from django.db import transaction
 from django.utils import timezone
 
 CENT = Decimal("0.01")
@@ -40,8 +42,15 @@ def find_rate(platform, service_type, on_date):
     )
 
 
-def run_fare_check(trip):
-    """Fill in the trip's fare-check fields. Does not save the trip."""
+_LOOKUP = object()
+
+
+def run_fare_check(trip, rate=_LOOKUP):
+    """Fill in the trip's fare-check fields. Does not save the trip.
+
+    Pass ``rate`` (a CommissionRate or None) to skip the database lookup; the
+    bulk re-check uses this so it needs no query per trip.
+    """
     from .models import Trip
 
     gross = money(trip.gross_fare)
@@ -52,7 +61,8 @@ def run_fare_check(trip):
     tolerance = tolerance_for(gross)
     reasons = []
 
-    rate = find_rate(trip.platform_id, trip.service_type, trip.trip_date) if trip.platform_id else None
+    if rate is _LOOKUP:
+        rate = find_rate(trip.platform_id, trip.service_type, trip.trip_date) if trip.platform_id else None
     trip.applied_rate = rate
 
     if rate is not None:
@@ -91,13 +101,52 @@ def run_fare_check(trip):
     return trip
 
 
-def recheck_trips(platform, service_type):
-    """Re-run the check for every trip a rate change could affect. Returns the count."""
-    from .models import Trip
+CHECK_FIELDS = [
+    "applied_rate", "expected_commission", "commission_overcharge", "net_shortfall",
+    "check_status", "flag_reasons", "checked_at",
+]
+
+
+def recheck_trips(platform, service_type, since=None, batch_size=500):
+    """
+    Re-run the check for the trips a rate change can affect (fixes PD2 issue ISS-03).
+
+    - Only trips dated on/after ``since`` are touched (a rate never applies earlier).
+    - All rates for the platform/service are loaded once; each trip's rate is found
+      in memory, so there is no query per trip.
+    - Results are written with bulk_update in batches inside one transaction.
+
+    Returns the number of trips re-checked.
+    """
+    from .models import CommissionRate, Trip
+
+    rates = list(
+        CommissionRate.objects.filter(platform=platform, service_type=service_type).order_by("effective_from")
+    )
+    dates = [r.effective_from for r in rates]
+
+    def rate_for(day):
+        i = bisect_right(dates, day)
+        return rates[i - 1] if i else None
 
     trips = Trip.objects.filter(platform=platform, service_type=service_type)
+    if since is not None:
+        trips = trips.filter(trip_date__gte=since)
+
     count = 0
-    for trip in trips.iterator():
-        trip.save()
-        count += 1
+    batch = []
+    with transaction.atomic():
+        for trip in trips.only(
+            "id", "platform_id", "service_type", "trip_date", "gross_fare", "commission_deducted",
+            "other_deductions", "tips", "net_received",
+        ).iterator(chunk_size=batch_size):
+            run_fare_check(trip, rate=rate_for(trip.trip_date))
+            batch.append(trip)
+            if len(batch) >= batch_size:
+                Trip.objects.bulk_update(batch, CHECK_FIELDS)
+                count += len(batch)
+                batch = []
+        if batch:
+            Trip.objects.bulk_update(batch, CHECK_FIELDS)
+            count += len(batch)
     return count
