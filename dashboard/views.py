@@ -1,6 +1,7 @@
 from datetime import timedelta
 from decimal import Decimal
 
+from django.views.decorators.http import require_GET
 from django.contrib.auth.decorators import login_required
 from django.db.models import Sum
 from django.shortcuts import redirect, render
@@ -19,6 +20,7 @@ def dashboard_redirect(request):
 
 
 @rider_required
+@require_GET
 def rider_dashboard(request):
     today = timezone.localdate()
     week_start = today - timedelta(days=today.weekday())  # Monday

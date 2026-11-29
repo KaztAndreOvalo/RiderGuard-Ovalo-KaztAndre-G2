@@ -1,5 +1,7 @@
 import mimetypes
 
+from django.db import transaction
+from django.views.decorators.http import require_GET, require_http_methods
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -18,6 +20,7 @@ def _own_trip(request, pk):
 
 
 @rider_required
+@require_GET
 def trip_list(request):
     trips = Trip.objects.filter(rider=request.user).select_related("platform")
     filter_form = TripFilterForm(request.GET or None)
@@ -31,6 +34,8 @@ def trip_list(request):
 
 
 @rider_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def trip_create(request):
     form = TripForm(request.POST or None, request.FILES or None, rider=request.user)
     if request.method == "POST":
@@ -45,12 +50,15 @@ def trip_create(request):
 
 
 @rider_required
+@require_GET
 def trip_detail(request, pk):
     trip = _own_trip(request, pk)
     return render(request, "trips/trip_detail.html", {"trip": trip})
 
 
 @rider_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def trip_edit(request, pk):
     trip = _own_trip(request, pk)
     form = TripForm(request.POST or None, request.FILES or None, instance=trip, rider=request.user)
@@ -64,18 +72,23 @@ def trip_edit(request, pk):
 
 
 @rider_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def trip_delete(request, pk):
     trip = _own_trip(request, pk)
     if request.method == "POST":
-        if trip.receipt_photo:
-            trip.receipt_photo.delete(save=False)
+        receipt_name, storage = trip.receipt_photo.name, trip.receipt_photo.storage
         trip.delete()
+        if receipt_name:
+            # Remove the encrypted file only after the database delete has committed.
+            transaction.on_commit(lambda: storage.delete(receipt_name))
         messages.success(request, "Trip deleted.")
         return redirect("trips:list")
     return render(request, "trips/trip_confirm_delete.html", {"trip": trip})
 
 
 @login_required
+@require_GET
 def receipt_image(request, pk):
     """
     Decrypt and return a trip's receipt photo.

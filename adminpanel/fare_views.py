@@ -2,6 +2,8 @@
 
 from datetime import timedelta
 
+from django.db import transaction
+from django.views.decorators.http import require_GET, require_http_methods
 from django import forms
 from django.contrib import messages
 from django.core.paginator import Paginator
@@ -69,6 +71,7 @@ def _recheck(request, *changes):
 
 
 @admin_required
+@require_GET
 def rate_list(request):
     rates = CommissionRate.objects.select_related("platform", "created_by").annotate(trip_count=Count("checked_trips"))
     platform_id = request.GET.get("platform", "")
@@ -80,6 +83,8 @@ def rate_list(request):
 
 
 @admin_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def rate_create(request):
     form = CommissionRateForm(request.POST or None)
     if request.method == "POST":
@@ -95,6 +100,8 @@ def rate_create(request):
 
 
 @admin_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def rate_edit(request, pk):
     rate = get_object_or_404(CommissionRate, pk=pk)
     before = (rate.platform, rate.service_type, rate.effective_from)
@@ -110,6 +117,8 @@ def rate_edit(request, pk):
 
 
 @admin_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def rate_delete(request, pk):
     rate = get_object_or_404(CommissionRate, pk=pk)
     if request.method == "POST":
@@ -125,6 +134,7 @@ def rate_delete(request, pk):
 
 
 @admin_required
+@require_GET
 def all_trips(request):
     """Admins can read every rider's trips (to spot platform-wide issues) but not change them."""
     trips = Trip.objects.select_related("platform", "rider")
@@ -144,6 +154,7 @@ def all_trips(request):
 
 
 @admin_required
+@require_GET
 def trip_detail(request, pk):
     trip = get_object_or_404(Trip.objects.select_related("platform", "rider", "applied_rate"), pk=pk)
     return render(request, "adminpanel/trip_detail.html", {"trip": trip})
