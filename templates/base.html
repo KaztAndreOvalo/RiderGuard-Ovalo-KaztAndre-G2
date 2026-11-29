@@ -28,5 +28,12 @@
   </main>
 
   <footer>RiderGuard &middot; Fare transparency and dispute support for Filipino riders</footer>
+  <script>
+    // Prevent duplicate submissions: disable the submit button once a form is sent.
+    document.addEventListener("submit", function (e) {
+      var btn = e.target.querySelector('button[type="submit"]');
+      if (btn) { setTimeout(function () { btn.disabled = true; }, 0); }
+    });
+  </script>
 </body>
 </html>

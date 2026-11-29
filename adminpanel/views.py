@@ -1,5 +1,7 @@
 from datetime import timedelta
 
+from django.db import transaction
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.contrib import messages
 from django.contrib.auth.forms import SetPasswordForm
 from django.core.paginator import Paginator
@@ -7,7 +9,6 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
 
 from accounts.decorators import admin_required
 from accounts.models import User
@@ -17,6 +18,7 @@ from .forms import AdminUserCreateForm, AdminUserEditForm
 
 
 @admin_required
+@require_GET
 def admin_dashboard(request):
     week_ago = timezone.now() - timedelta(days=7)
     users = User.objects.all()
@@ -40,6 +42,7 @@ def admin_dashboard(request):
 
 
 @admin_required
+@require_GET
 def user_list(request):
     users = User.objects.all().order_by("-date_joined")
     q = request.GET.get("q", "").strip()
@@ -67,12 +70,15 @@ def user_list(request):
 
 
 @admin_required
+@require_GET
 def user_detail(request, pk):
     member = get_object_or_404(User, pk=pk)
     return render(request, "adminpanel/user_detail.html", {"member": member})
 
 
 @admin_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def user_create(request):
     form = AdminUserCreateForm(request.POST or None)
     if request.method == "POST":
@@ -85,6 +91,8 @@ def user_create(request):
 
 
 @admin_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def user_edit(request, pk):
     member = get_object_or_404(User, pk=pk)
     form = AdminUserEditForm(request.POST or None, instance=member, editor=request.user)
@@ -100,6 +108,8 @@ def user_edit(request, pk):
 
 
 @admin_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def user_set_password(request, pk):
     member = get_object_or_404(User, pk=pk)
     form = SetPasswordForm(member, request.POST or None)
@@ -132,6 +142,8 @@ def user_toggle_active(request, pk):
 
 
 @admin_required
+@require_http_methods(["GET", "POST"])
+@transaction.atomic
 def user_delete(request, pk):
     member = get_object_or_404(User, pk=pk)
     if member == request.user:
