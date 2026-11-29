@@ -12,6 +12,7 @@ __pycache__/
 
 # Django
 media/
+private_media/
 staticfiles/
 *.log
 db.sqlite3

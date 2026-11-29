@@ -32,7 +32,7 @@
     </div>
 
     <h2 class="mt">Evidence</h2>
-    {% if trip.receipt_photo %}<p class="muted">Current receipt: <a href="{{ trip.receipt_photo.url }}" target="_blank" rel="noopener">view</a>. Upload a new one to replace it.</p>{% endif %}
+    {% if trip.receipt_photo %}<p class="muted">Current receipt: <a href="{% url 'trips:receipt' trip.pk %}" target="_blank" rel="noopener">view</a>. Upload a new one to replace it.</p>{% endif %}
     {% include "partials/field.html" with field=form.receipt_photo %}
     {% include "partials/field.html" with field=form.notes %}
 

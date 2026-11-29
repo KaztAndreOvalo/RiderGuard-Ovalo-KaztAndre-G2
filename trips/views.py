@@ -1,5 +1,9 @@
+import mimetypes
+
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from accounts.decorators import rider_required
@@ -69,3 +73,28 @@ def trip_delete(request, pk):
         messages.success(request, "Trip deleted.")
         return redirect("trips:list")
     return render(request, "trips/trip_confirm_delete.html", {"trip": trip})
+
+
+@login_required
+def receipt_image(request, pk):
+    """
+    Decrypt and return a trip's receipt photo.
+
+    Only the rider who logged the trip, or an admin, may see it; everyone else
+    gets a 404 so the URL does not even reveal that the trip exists.
+    """
+    trip = get_object_or_404(Trip, pk=pk)
+    if trip.rider_id != request.user.pk and not request.user.is_admin_role:
+        raise Http404("Receipt not found")
+    if not trip.receipt_photo:
+        raise Http404("This trip has no receipt photo")
+    try:
+        data = trip.receipt_photo.storage.read_decrypted(trip.receipt_photo.name)
+    except (FileNotFoundError, ValueError):
+        raise Http404("Receipt file is missing or unreadable")
+    content_type = mimetypes.guess_type(trip.receipt_photo.name)[0] or "application/octet-stream"
+    response = HttpResponse(data, content_type=content_type)
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Content-Disposition"] = "inline"
+    return response

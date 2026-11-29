@@ -35,7 +35,7 @@
       <dt>Logged</dt><dd>{{ trip.created_at|date:"M d, Y g:i A" }}</dd>
       {% if trip.updated_at|date:"U" != trip.created_at|date:"U" %}<dt>Last edited</dt><dd>{{ trip.updated_at|date:"M d, Y g:i A" }}</dd>{% endif %}
       <dt>Notes</dt><dd>{{ trip.notes|default:"—"|linebreaksbr }}</dd>
-      <dt>Receipt</dt><dd>{% if trip.receipt_photo %}<a href="{{ trip.receipt_photo.url }}" target="_blank" rel="noopener">View receipt photo</a>{% else %}—{% endif %}</dd>
+      <dt>Receipt</dt><dd>{% if trip.receipt_photo %}<a href="{% url 'trips:receipt' trip.pk %}" target="_blank" rel="noopener">View receipt photo</a>{% else %}—{% endif %}</dd>
     </dl>
   </div>
 </div>
