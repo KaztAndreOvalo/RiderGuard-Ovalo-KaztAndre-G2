@@ -1,32 +1,47 @@
 """
 Django settings for the RiderGuard project.
 
-Secrets and database credentials are read from a local .env file
-(see .env.example). The .env file is never committed.
+All secrets and environment-specific values come from the environment
+(Twelve-Factor "store config in the environment"). Lookup order for each value:
+  1. a real environment variable (e.g. set in Render's dashboard)
+  2. the local .env file (never committed; copy .env.example)
+  3. the safe default written below
+  4. otherwise ImproperlyConfigured is raised at startup
 """
 
-import os
 from pathlib import Path
 
-from dotenv import load_dotenv
+import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / ".env")
+
+env = environ.Env(
+    DEBUG=(bool, False),
+)
+# read_env() never overwrites variables that are already set in the real environment.
+environ.Env.read_env(BASE_DIR / ".env")
 
 
-def env_bool(name, default=False):
-    return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+# --- Core security ---------------------------------------------------------
+
+SECRET_KEY = env("SECRET_KEY", default="django-insecure-local-dev-only")
+DEBUG = env("DEBUG")  # cast to a real bool: the string "False" is False here
+
+if not DEBUG and SECRET_KEY.startswith("django-insecure"):
+    raise ImproperlyConfigured("Set a real SECRET_KEY when DEBUG is off.")
+
+ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+
+# Render sets this automatically; no code change when the URL changes.
+RENDER_EXTERNAL_HOSTNAME = env("RENDER_EXTERNAL_HOSTNAME", default=None)
+if RENDER_EXTERNAL_HOSTNAME:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_EXTERNAL_HOSTNAME}")
 
 
-SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
-if not SECRET_KEY:
-    raise RuntimeError("DJANGO_SECRET_KEY is missing. Copy .env.example to .env and fill it in.")
-
-DEBUG = env_bool("DJANGO_DEBUG", False)
-ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
-
-
-# Application definition
+# --- Applications ------------------------------------------------------------
 # NOTE: django.contrib.admin is intentionally NOT installed.
 # RiderGuard ships its own admin panel (see the adminpanel app).
 
@@ -45,6 +60,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # serves static files when DEBUG is off
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -73,31 +89,36 @@ TEMPLATES = [
 WSGI_APPLICATION = "riderguard.wsgi.application"
 
 
-# Database: PostgreSQL (local PostgreSQL or Supabase). SQLite is not used.
+# --- Database: PostgreSQL only (local PostgreSQL or Supabase). SQLite is not used. ---
+# DATABASE_URL (e.g. Supabase session pooler) wins; otherwise the DB_* values are used.
+# Special characters in a DATABASE_URL password must be URL-encoded (@ -> %40, # -> %23 ...).
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.postgresql",
-        "NAME": os.getenv("DB_NAME", "riderguard_db"),
-        "USER": os.getenv("DB_USER", "postgres"),
-        "PASSWORD": os.getenv("DB_PASSWORD", ""),
-        "HOST": os.getenv("DB_HOST", "localhost"),
-        "PORT": os.getenv("DB_PORT", "5432"),
-        "OPTIONS": {"sslmode": os.getenv("DB_SSLMODE", "prefer")},
+if env("DATABASE_URL", default=None):
+    DATABASES = {"default": env.db("DATABASE_URL")}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": env("DB_NAME", default="riderguard_db"),
+            "USER": env("DB_USER", default="postgres"),
+            "PASSWORD": env("DB_PASSWORD", default=""),
+            "HOST": env("DB_HOST", default="localhost"),
+            "PORT": env("DB_PORT", default="5432"),
+            "OPTIONS": {"sslmode": env("DB_SSLMODE", default="prefer")},
+        }
     }
-}
+DATABASES["default"]["CONN_MAX_AGE"] = env.int("CONN_MAX_AGE", default=60)
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 
 
-# Custom user model with roles (Admin / Rider)
+# --- Auth ----------------------------------------------------------------------
+
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["accounts.backends.EmailOrUsernameBackend"]
 
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "dashboard"
 LOGOUT_REDIRECT_URL = "accounts:login"
-
-
-# Password validation
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -106,8 +127,35 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
+# Sessions and cookies
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_AGE = 60 * 60 * 8  # log out after 8 hours
+CSRF_COOKIE_HTTPONLY = True
+X_FRAME_OPTIONS = "DENY"
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
 
-# Internationalization
+# Uploads: reject oversized requests before they reach the forms
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+
+
+# --- HTTPS behind a proxy (Render terminates HTTPS, then forwards plain HTTP) ---
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=True)
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
+
+
+# --- Email -----------------------------------------------------------------------
+
+EMAIL_BACKEND = env("EMAIL_BACKEND", default="django.core.mail.backends.console.EmailBackend")
+
+
+# --- Internationalization ----------------------------------------------------------
 
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = "Asia/Manila"
@@ -115,17 +163,31 @@ USE_I18N = True
 USE_TZ = True
 
 
-# Static and media files
+# --- Static and media files ----------------------------------------------------------
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"},
+}
 
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 # Private files (trip receipts) live outside MEDIA_ROOT and are never served directly.
 PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
-RECEIPT_ENCRYPTION_KEY = os.getenv("RECEIPT_ENCRYPTION_KEY", "")
+RECEIPT_ENCRYPTION_KEY = env("RECEIPT_ENCRYPTION_KEY", default="")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# --- Logging: errors go to the console (visible in Render's log), never to the browser ---
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "loggers": {"django": {"handlers": ["console"], "level": env("DJANGO_LOG_LEVEL", default="WARNING")}},
+}
