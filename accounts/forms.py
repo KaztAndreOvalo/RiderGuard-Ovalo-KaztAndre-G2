@@ -3,6 +3,8 @@ from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 
 from .models import User
 
+USERNAME_HELP = "Up to 150 characters. Use letters, numbers, and @ . + - _ (no spaces)."
+
 
 class StyledFormMixin:
     """Adds placeholder text so plain Django widgets look consistent."""
@@ -42,6 +44,7 @@ class RegistrationForm(StyledFormMixin, UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = User
         fields = ("first_name", "last_name", "username", "email", "contact_number", "platforms")
+        help_texts = {"username": USERNAME_HELP}
 
     def clean_email(self):
         email = self.cleaned_data["email"].strip().lower()
